@@ -1,0 +1,161 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.147'
+    id 'idea'
+}
+
+tasks.named('wrapper', Wrapper).configure {
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+group = mod_group_id
+
+// Single source of truth for the shipped version is `version=` in
+// gradle.properties, the file the release gate reads. A release workflow may
+// override it with `-Pmod_version=<version>`.
+def modVersion = (findProperty("mod_version") ?: project.version) as String
+version = modVersion
+
+repositories {
+    // Layered Blocks is not on a maven repository; fetched from its GitHub release, pinned by
+    // version and verified by sha512 -- same pattern every Layered Blocks add-on uses.
+    mavenCentral()
+}
+
+// Layered Blocks (mod id `layeredslopes`) provides LayeredBlockSlopes, the activation API this
+// mod's only class calls, and the whole slope implementation. Required: compileOnly AND
+// runtimeOnly, and "required" in neoforge.mods.toml.
+//
+// `-PlayeredslopesLocalJar=<path>` overrides the release download with a locally built jar, for
+// paired-PR validation before the Layered Blocks release with the activation API exists (CI does
+// this with layered-blocks@slopes-addon-hook until then). Never a substitute for the real
+// version+sha512 pin below once that release exists.
+def localLayeredSlopesJar = findProperty("layeredslopesLocalJar")
+def layeredSlopesJar = localLayeredSlopesJar
+        ? layout.projectDirectory.file(localLayeredSlopesJar as String)
+        : layout.buildDirectory.file("layeredslopes/layeredslopes-${project.layeredslopes_version}.jar")
+// neoforge.mods.toml's dependency versionRange must be a real, parseable version for mod loading
+// (runs, GameTests) to succeed. A locally built Layered Blocks jar reports its own
+// gradle.properties default version (0.0.0), so the metadata must say that, not the placeholder.
+def effectiveLayeredSlopesVersion = localLayeredSlopesJar ? "0.0.0" : project.layeredslopes_version
+// Captured as plain values at configuration time: the configuration cache forbids
+// 'Task.project' (any project.* access) inside doLast at execution time.
+def pinnedLayeredSlopesVersion = project.layeredslopes_version
+def pinnedLayeredSlopesSha512 = project.layeredslopes_sha512
+tasks.register("downloadLayeredSlopes") {
+    outputs.file(layeredSlopesJar)
+    onlyIf { !localLayeredSlopesJar }
+    doLast {
+        if (pinnedLayeredSlopesVersion == "UNRELEASED") {
+            throw new GradleException("layeredslopes_version/layeredslopes_sha512 in gradle.properties are still " +
+                    "a placeholder -- fill them in with the brooswit-minecraft/layered-blocks release that contains " +
+                    "the LayeredBlockSlopes activation API before building, or pass -PlayeredslopesLocalJar=<path> " +
+                    "for paired-PR validation only.")
+        }
+        def target = layeredSlopesJar.get().asFile
+        target.parentFile.mkdirs()
+        def url = "https://github.com/brooswit-minecraft/layered-blocks/releases/download/v${pinnedLayeredSlopesVersion}/layeredslopes-${pinnedLayeredSlopesVersion}.jar"
+        new URL(url).withInputStream { input -> target.withOutputStream { it << input } }
+        def digest = java.security.MessageDigest.getInstance("SHA-512")
+        def actual = digest.digest(target.bytes).encodeHex().toString()
+        if (actual != pinnedLayeredSlopesSha512) {
+            target.delete()
+            throw new GradleException("Layered Blocks ${pinnedLayeredSlopesVersion} sha512 mismatch: ${actual}")
+        }
+    }
+}
+
+base {
+    archivesName = mod_id
+}
+
+// Mojang ships Java 21 to end users in 1.21.1, so mods target Java 21.
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    runs {
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        // Only this mod's own namespace: Layered Blocks' own GameTests run in that repo's CI (and
+        // in this repo's `without-addon` CI job, against a checkout of Layered Blocks).
+        gameTestServer {
+            type = "gameTestServer"
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+// The add-on's GameTests and their structure template live outside src/main so the shipped jar
+// stays exactly one class (scripts/check_jar_contents.py enforces that). CI passes
+// -PaddonGameTests to fold them into the mod for the GameTest run only; never part of a normal
+// build or release (same pattern as Layered Blocks' -PclientAcceptance).
+if (project.hasProperty('addonGameTests')) {
+    sourceSets.main.java.srcDir 'src/gametest/java'
+    sourceSets.main.resources.srcDir 'src/gametest/resources'
+}
+
+dependencies {
+    compileOnly files(layeredSlopesJar).builtBy(tasks.named("downloadLayeredSlopes"))
+    runtimeOnly files(layeredSlopesJar).builtBy(tasks.named("downloadLayeredSlopes"))
+}
+
+// Expands `${mod_version}` and friends in neoforge.mods.toml to the values
+// computed above, so the jar's file name and the version baked into the
+// built jar's mods.toml can never drift apart.
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : modVersion,
+            layeredslopes_version  : effectiveLayeredSlopesVersion,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}

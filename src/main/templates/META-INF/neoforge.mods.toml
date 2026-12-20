@@ -1,0 +1,38 @@
+modLoader="javafml" #mandatory
+loaderVersion="${loader_version_range}" #mandatory
+
+license="${mod_license}"
+
+[[mods]] #mandatory
+modId="${mod_id}" #mandatory
+version="${mod_version}" #mandatory
+displayName="${mod_name}" #mandatory
+authors="brooswit"
+# Optional on clients: the server tells clients its slope state through Layered Blocks, so a
+# client without this mod can join a server that has it (and the server list should not flag it).
+displayTest="IGNORE_ALL_VERSION"
+description='''Turns on slopes in Layered Blocks. Install it where the server runs (or in singleplayer); remove it to go back to flat layers. Adds no blocks and needs no setup: the slope implementation lives in Layered Blocks.'''
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+# Layered Blocks owns the slope geometry, collision, rendering and blocks, and provides the
+# LayeredBlockSlopes activation API this mod calls. Required, starting at the first release that
+# has that API.
+[[dependencies.${mod_id}]]
+    modId="layeredslopes"
+    type="required"
+    versionRange="[${layeredslopes_version},)"
+    ordering="AFTER"
+    side="BOTH"

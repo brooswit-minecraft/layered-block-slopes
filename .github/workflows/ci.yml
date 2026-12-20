@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Which Layered Blocks this add-on is built and tested against. While gradle.properties still has
+# the UNRELEASED placeholder pin, both jobs build Layered Blocks from the paired PR branch below
+# (brooswit-minecraft/layered-blocks@slopes-addon-hook, which adds the LayeredBlockSlopes
+# activation API) and pass it with -PlayeredslopesLocalJar. Once the pin names a real release,
+# the build job downloads that release (sha512-verified) and the without-addon job checks out its
+# tag, with no edit here needed.
+env:
+  LAYERED_BLOCKS_PAIRED_REF: slopes-addon-hook
+
+jobs:
+  # With the add-on installed: slopes on, no config step.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the Layered Blocks build to test against
+        id: core
+        run: |
+          version=$(sed -n 's/^layeredslopes_version=//p' gradle.properties)
+          if [ "$version" = "UNRELEASED" ]; then
+            echo "ref=$LAYERED_BLOCKS_PAIRED_REF" >> "$GITHUB_OUTPUT"
+            echo "local=true" >> "$GITHUB_OUTPUT"
+            echo "gradle_args=-PlayeredslopesLocalJar=layered-blocks/build/libs/layeredslopes-0.0.0.jar" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=v$version" >> "$GITHUB_OUTPUT"
+            echo "local=false" >> "$GITHUB_OUTPUT"
+            echo "gradle_args=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out Layered Blocks (paired PR branch)
+        if: steps.core.outputs.local == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: brooswit-minecraft/layered-blocks
+          ref: ${{ steps.core.outputs.ref }}
+          path: layered-blocks
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Build Layered Blocks jar (paired PR branch)
+        if: steps.core.outputs.local == 'true'
+        working-directory: layered-blocks
+        run: ./gradlew :jar --no-daemon
+
+      - name: Test release scripts
+        run: python3 -m unittest discover -s scripts
+
+      - name: Check the mod does not require a newer NeoForge than the pack runs
+        run: python3 scripts/check_neoforge_floor.py
+
+      - name: Build
+        run: ./gradlew build --no-daemon ${{ steps.core.outputs.gradle_args }}
+
+      # The add-on must ship only its activation class: no blocks, assets, data, copied slope
+      # code or GameTests.
+      - name: Check the jar holds only the activation switch
+        run: python3 scripts/check_jar_contents.py build/libs/layeredblockslopes-0.0.0.jar
+
+      # Gradle reports BUILD SUCCESSFUL even when the GameTest server fails to start or ran zero
+      # tests; check_gametest_count.py fails closed unless every expected test ran and passed.
+      # -PaddonGameTests folds src/gametest into this run only.
+      - name: Run GameTests (add-on present, slopes on)
+        run: |
+          set -o pipefail
+          ./gradlew runGameTestServer -PaddonGameTests --no-daemon ${{ steps.core.outputs.gradle_args }} 2>&1 | tee gametest.log
+          python3 scripts/check_gametest_count.py gametest.log
+
+      - name: Upload mod jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: layered-block-slopes
+          path: build/libs/*.jar
+          if-no-files-found: error
+
+  # Without the add-on: the same Layered Blocks build, alone, stays flat. Runs Layered Blocks' own
+  # GameTests (its LayeredBlockSlopesGameTests asserts the effective state and a real collision
+  # shape) pinned to "flat", plus its no-boot SlopesActivationStateTest, which covers the
+  # client/server pairings (client follows the server: add-on on the server only -> slopes;
+  # add-on on the client only -> flat; older server without the payload -> legacy key only).
+  without-addon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the Layered Blocks build to test against
+        id: core
+        run: |
+          version=$(sed -n 's/^layeredslopes_version=//p' gradle.properties)
+          if [ "$version" = "UNRELEASED" ]; then
+            echo "ref=$LAYERED_BLOCKS_PAIRED_REF" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=v$version" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out Layered Blocks
+        uses: actions/checkout@v4
+        with:
+          repository: brooswit-minecraft/layered-blocks
+          ref: ${{ steps.core.outputs.ref }}
+          path: layered-blocks
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Client/server activation expectations (no-boot)
+        working-directory: layered-blocks
+        run: ./gradlew :test --no-daemon --tests '*SlopesActivationStateTest'
+
+      - name: Run Layered Blocks GameTests alone (slopes off)
+        working-directory: layered-blocks
+        env:
+          LAYEREDSLOPES_GAMETEST_EXPECT_SLOPES: "false"
+        run: |
+          set -o pipefail
+          ./gradlew runGameTestServer --no-daemon 2>&1 | tee gametest.log
+          python3 scripts/check_gametest_count.py gametest.log
+
+  release-gate:
+    uses: brooswit-factory/release-gate/.github/workflows/gate.yml@v1
+    with:
+      gated-paths: '["^src/"]'
+      version-file: 'gradle.properties'
