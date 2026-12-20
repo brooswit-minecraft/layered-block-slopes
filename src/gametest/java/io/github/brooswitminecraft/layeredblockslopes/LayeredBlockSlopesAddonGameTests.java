@@ -15,9 +15,10 @@ import io.github.brooswitminecraft.layeredslopes.slanted.LayeredBlockSlopes;
 import io.github.brooswitminecraft.layeredslopes.slanted.SlantedSlopesConfig;
 
 /**
- * Real-server evidence that installing this add-on turns slopes on in a FRESH world through Layered
- * Blocks' one synchronized switch: the GameTest world's server config is created with
- * {@code enableSlantedSlopes = true}, and a real layered block collides as a slope. Lives in
+ * Real-server evidence that installing this add-on turns slopes on in a FRESH install through
+ * Layered Blocks' one synchronized switch: the GameTest server's {@code layeredslopes-server.toml}
+ * (a fresh {@code run/config/} in CI) is created with {@code enableSlantedSlopes = true}, and a real
+ * layered block collides as a slope. Lives in
  * src/gametest (folded in only with {@code -PaddonGameTests}) so the shipped jar stays one class.
  * The flat case (Layered Blocks without this add-on) is Layered Blocks' own
  * {@code LayeredBlockSlopesGameTests}, run by this repo's {@code without-addon} CI job; clients
@@ -40,11 +41,11 @@ public final class LayeredBlockSlopesAddonGameTests {
     }
 
     @GameTest(template = "flat_platform")
-    public static void freshWorldIsCreatedWithSlopesOn(GameTestHelper helper) {
-        // A fresh GameTest world: NeoForge created its server config with the default, so the
-        // loaded value is true and slopes are on with no setup step.
+    public static void freshInstallIsCreatedWithSlopesOn(GameTestHelper helper) {
+        // A fresh GameTest install: NeoForge created layeredslopes-server.toml with the default, so
+        // the loaded value is true and slopes are on with no setup step.
         helper.assertTrue(SlantedSlopesConfig.ENABLE_SLANTED_SLOPES.get(),
-                "a fresh world with the add-on should have enableSlantedSlopes = true in its server config");
+                "a fresh install with the add-on should have enableSlantedSlopes = true in its server config");
         helper.assertTrue(LayeredBlockSlopes.isEnabled(), "slopes should be in effect");
         helper.succeed();
     }

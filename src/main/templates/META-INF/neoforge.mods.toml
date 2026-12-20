@@ -13,7 +13,7 @@ authors="brooswit"
 # renders/collides to match. A client without this mod is fully supported, so the server list
 # should not flag it.
 displayTest="IGNORE_ALL_VERSION"
-description='''Turns on slopes in Layered Blocks for new worlds, with no setup. Install it where the server runs (or in singleplayer). It only makes Layered Blocks' enableSlantedSlopes setting default to true when a world's server config is created; existing worlds keep their setting. Adds no blocks: the slope implementation lives in Layered Blocks.'''
+description='''Turns on slopes in Layered Blocks for new installs, with no setup. Install it where the server runs (or in singleplayer). It only makes Layered Blocks' enableSlantedSlopes setting default to true when its server config file is created; an existing file keeps its setting. Adds no blocks: the slope implementation lives in Layered Blocks.'''
 
 [[dependencies.${mod_id}]]
     modId="neoforge"

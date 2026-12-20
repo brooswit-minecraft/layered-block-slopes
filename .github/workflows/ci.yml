@@ -18,7 +18,7 @@ env:
   LAYERED_BLOCKS_PAIRED_REF: slopes-addon-hook
 
 jobs:
-  # With the add-on installed: a fresh world is created with enableSlantedSlopes = true, slopes on,
+  # With the add-on installed: a fresh install is created with enableSlantedSlopes = true, slopes on,
   # no config step.
   build:
     runs-on: ubuntu-latest
@@ -139,10 +139,10 @@ jobs:
   # reconnects, using Layered Blocks' own tools/client-smoke/join_check.py from the same checkout.
   # It compares the server's collision shape at a sloped test cell with the client's synced
   # enableSlantedSlopes, its collision shape and its rendered geometry on both joins, and checks the
-  # world's config file afterwards. Jars per process: core = the Layered Blocks build under test,
+  # config file that applies afterwards. Jars per process: core = the Layered Blocks build under test,
   # addon = this add-on, old = Layered Blocks v0.7.0 (no Layered Block Slopes API; downloaded and
   # sha512-verified by the script). Layered Blocks' own CI runs the base-only and explicit-true
-  # world scenarios with the same script.
+  # scenarios with the same script.
   join-check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -150,7 +150,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # (a)+(b) fresh world with the add-on; current client without it; join and reconnect.
+          # (a)+(b) fresh install with the add-on; current client without it; join and reconnect.
           - scenario: addon-fresh-new-client
             server: core,addon
             client: core
@@ -164,7 +164,7 @@ jobs:
             server: core,addon
             client: old
             expect: "true"
-          # An existing world whose file already says false: adding the add-on keeps it flat.
+          # An existing install whose config/ file already says false: adding the add-on keeps it flat.
           - scenario: addon-existing-false
             server: core,addon
             client: core
