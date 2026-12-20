@@ -4,65 +4,81 @@ An optional add-on for [Layered Blocks](https://github.com/brooswit-minecraft/la
 (NeoForge 1.21.1). It turns on slopes: neighboring layered blocks share corner heights, so they
 render and collide as smooth slopes instead of flat steps.
 
-Installing the add-on is the switch. It adds no blocks, items, config or world data, and it needs
-no setup. The slope geometry, collision, rendering and all blocks live in Layered Blocks. This mod
-only tells Layered Blocks to switch them on.
+Slopes have one switch: Layered Blocks' server setting `enableSlantedSlopes` in
+`<world>/serverconfig/layeredslopes-server.toml`. The server sends that setting to every player,
+so what players see always matches what the server collides against. This add-on only changes the
+setting's default: with the add-on installed, a **new** world is created with
+`enableSlantedSlopes = true`, so slopes are on with no setup step. It adds no blocks, items,
+config or world data. The slope geometry, collision, rendering and all blocks live in Layered
+Blocks.
 
 ## Requirements
 
 - Minecraft 1.21.1, NeoForge 21.1.250 or newer
-- Layered Blocks (mod id `layeredslopes`) **0.8.0 or newer**: the first release with the
-  activation API. *(Placeholder until that release is published. The exact minimum is set in
-  `gradle.properties` before the first add-on release.)*
+- Layered Blocks (mod id `layeredslopes`) **0.8.0 or newer**: the first release with
+  `LayeredBlockSlopes.enableSlopesByDefault`. *(Placeholder until that release is published. The
+  exact minimum is set in `gradle.properties` before the first add-on release.)*
 
 ## Install
 
 Put the jar where the server runs:
 
-- **Dedicated server:** in the server's `mods/` folder. Players don't need it. The server tells
-  each client whether slopes are on, and clients follow it. Players do need a Layered Blocks
-  version with the activation API, as usual.
+- **Dedicated server:** in the server's `mods/` folder. Players don't need it: every client,
+  including clients on older Layered Blocks versions, gets the server's setting.
 - **Singleplayer, or hosting LAN:** in your own `mods/` folder (your game is the server).
 
-A client that has the add-on but joins a server without it sees flat layers, matching that
-server.
+## What happens to your worlds
 
-## Turning slopes off
+Layered Blocks never rewrites a setting that is already in a world's file, so the add-on only
+decides the value for worlds created while it is installed:
 
-Remove the add-on and restart. Layers go back to flat, with nothing to migrate: blocks and saves
-are the same either way.
-
-## Older packs: the `enableSlantedSlopes` setting
-
-Before this add-on existed, slopes were turned on with `enableSlantedSlopes = true` in Layered
-Blocks' server config (`<world>/serverconfig/layeredslopes-server.toml`). Layered Blocks still
-honors that setting and never rewrites it:
-
-| `enableSlantedSlopes` | this add-on installed | slopes |
+| Situation | `enableSlantedSlopes` in the world's file | Slopes |
 |---|---|---|
-| `false` (default) | no | off |
-| `false` (default) | yes | on |
-| `true` | no | on |
-| `true` | yes | on |
+| New world, Layered Blocks only | created as `false` | flat |
+| New world, Layered Blocks + this add-on | created as `true` | sloped, no setup |
+| Existing world whose file says `true` | stays `true` | sloped, with or without the add-on |
+| Existing world whose file says `false`, then you add the add-on | stays `false` | flat until you set `enableSlantedSlopes = true` |
+| World created with the add-on, then you remove the add-on | stays `true` | sloped until you set `enableSlantedSlopes = false` |
+| You have the add-on and join a server without it | the server's `false` | flat |
 
-So updating Layered Blocks alone never changes an existing world. A pack that set `true` keeps its
-slopes with or without the add-on. To keep a world flat, leave the setting at `false` and don't
-install the add-on. Setting it to `false` doesn't override the add-on.
+**Adding the add-on to an existing world** (one you already played with Layered Blocks) needs one
+edit: set `enableSlantedSlopes = true` in that world's
+`serverconfig/layeredslopes-server.toml`. Layered Blocks wrote `false` there when the world was
+first started, and it never rewrites configs.
+
+**Turning slopes off** in a world created with the add-on: set `enableSlantedSlopes = false`.
+Removing the add-on alone doesn't change that world. Blocks and saves are the same either way.
 
 ## For developers
 
 The whole mod is one call in its constructor:
 
 ```java
-LayeredBlockSlopes.registerActivation("layeredblockslopes");
+LayeredBlockSlopes.enableSlopesByDefault("layeredblockslopes");
 ```
 
 See Layered Blocks' `docs/layered-block-slopes.md` for the API and the client/server behavior.
+Layered Blocks' `slanted-layered-slopes-prototype/` (which registers its own
+`layeredslopesslanted:slanted_layered_dirt` block) is a historical prototype, not this add-on;
+nothing here uses it.
 
 Build: `./gradlew build` downloads the pinned Layered Blocks release (`layeredslopes_version` and
 `layeredslopes_sha512` in `gradle.properties`). Pass `-PlayeredslopesLocalJar=<path>` to build
 against a local Layered Blocks jar instead. GameTests: `./gradlew runGameTestServer
 -PaddonGameTests`. The tests live in `src/gametest` and never ship in the jar.
+
+CI (`.github/workflows/ci.yml`):
+
+- `build`: unit tests for the scripts, the NeoForge floor check, the jar-contents check (one mod
+  class plus `META-INF`), and the add-on's 3 GameTests (fresh world is created with `true`, slopes
+  in effect, a real `layered_dirt` cell collides as a slope).
+- `without-addon`: Layered Blocks' own GameTests and default unit test without the add-on (flat).
+- `join-check`: a real dedicated server and a real client joining over the network, then
+  reconnecting, using Layered Blocks' `tools/client-smoke/join_check.py`. It checks the client's
+  rendered geometry and collision agree with the server's collision at a sloped cell for: a fresh
+  add-on world with a current client (with and without the add-on) and with a Layered Blocks
+  v0.7.0 client; an existing `false` world with the add-on added (stays flat); and a client with
+  the add-on on a server without it (flat).
 
 ## License
 

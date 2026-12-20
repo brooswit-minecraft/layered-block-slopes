@@ -7,7 +7,7 @@ BASE = ["META-INF/", "META-INF/MANIFEST.MF", "META-INF/neoforge.mods.toml", MOD_
 
 
 class CheckJarContentsTest(unittest.TestCase):
-    def test_activation_class_and_metadata_pass(self):
+    def test_mod_class_and_metadata_pass(self):
         self.assertEqual(len(check_names(BASE)), 3)
 
     def test_copied_slope_code_fails(self):

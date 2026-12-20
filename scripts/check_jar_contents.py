@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail if the built add-on jar carries anything beyond the activation switch.
+"""Fail if the built add-on jar carries anything beyond its one mod class.
 
 Layered Block Slopes must stay a tiny add-on: every block, model, texture, shape and data file
 belongs to Layered Blocks. This guard allows only the one mod class and jar metadata, so a
@@ -30,7 +30,7 @@ def check_names(names):
     unexpected = [name for name in files
                   if name not in ALLOWED_CLASSES and not name.startswith("META-INF/")]
     if unexpected:
-        raise JarContentsError(f"unexpected entries (the add-on ships only its activation class): {unexpected}")
+        raise JarContentsError(f"unexpected entries (the add-on ships only its mod class): {unexpected}")
     return files
 
 

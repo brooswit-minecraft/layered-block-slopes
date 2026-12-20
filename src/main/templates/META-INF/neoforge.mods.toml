@@ -8,10 +8,12 @@ modId="${mod_id}" #mandatory
 version="${mod_version}" #mandatory
 displayName="${mod_name}" #mandatory
 authors="brooswit"
-# Optional on clients: the server tells clients its slope state through Layered Blocks, so a
-# client without this mod can join a server that has it (and the server list should not flag it).
+# Optional on clients: slopes are Layered Blocks' synchronized SERVER config key, so every client
+# (with or without this mod, current or older Layered Blocks) receives the server's value and
+# renders/collides to match. A client without this mod is fully supported, so the server list
+# should not flag it.
 displayTest="IGNORE_ALL_VERSION"
-description='''Turns on slopes in Layered Blocks. Install it where the server runs (or in singleplayer); remove it to go back to flat layers. Adds no blocks and needs no setup: the slope implementation lives in Layered Blocks.'''
+description='''Turns on slopes in Layered Blocks for new worlds, with no setup. Install it where the server runs (or in singleplayer). It only makes Layered Blocks' enableSlantedSlopes setting default to true when a world's server config is created; existing worlds keep their setting. Adds no blocks: the slope implementation lives in Layered Blocks.'''
 
 [[dependencies.${mod_id}]]
     modId="neoforge"
@@ -28,7 +30,7 @@ description='''Turns on slopes in Layered Blocks. Install it where the server ru
     side="BOTH"
 
 # Layered Blocks owns the slope geometry, collision, rendering and blocks, and provides the
-# LayeredBlockSlopes activation API this mod calls. Required, starting at the first release that
+# LayeredBlockSlopes.enableSlopesByDefault API this mod calls. Required, starting at the first release that
 # has that API.
 [[dependencies.${mod_id}]]
     modId="layeredslopes"

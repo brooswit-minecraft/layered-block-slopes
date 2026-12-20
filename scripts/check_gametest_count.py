@@ -25,7 +25,7 @@ class RuntimeEvidenceError(ValueError):
 
 
 EXPECTED_REQUIRED_TEST_COUNT = 3  # LayeredBlockSlopesAddonGameTests (src/gametest, loaded
-# only with -PaddonGameTests): activation registered, effective state on, real collision slanted.
+# only with -PaddonGameTests): default true, fresh world created true and in effect, real collision slanted.
 
 
 def verify_runtime_log(log_text):
