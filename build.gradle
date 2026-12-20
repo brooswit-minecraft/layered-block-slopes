@@ -22,7 +22,7 @@ repositories {
     mavenCentral()
 }
 
-// Layered Blocks (mod id `layeredslopes`) provides LayeredBlockSlopes, the enableSlopesByDefault API this
+// Layered Blocks (mod id `layeredslopes`) provides LayeredBlockSlopes, the registerActivation API this
 // mod's only class calls, and the whole slope implementation. Required: compileOnly AND
 // runtimeOnly, and "required" in neoforge.mods.toml.
 //
@@ -49,7 +49,7 @@ tasks.register("downloadLayeredSlopes") {
         if (pinnedLayeredSlopesVersion == "UNRELEASED") {
             throw new GradleException("layeredslopes_version/layeredslopes_sha512 in gradle.properties are still " +
                     "a placeholder -- fill them in with the brooswit-minecraft/layered-blocks release that contains " +
-                    "the LayeredBlockSlopes.enableSlopesByDefault API before building, or pass -PlayeredslopesLocalJar=<path> " +
+                    "the LayeredBlockSlopes.registerActivation API before building, or pass -PlayeredslopesLocalJar=<path> " +
                     "for paired-PR validation only.")
         }
         def target = layeredSlopesJar.get().asFile
