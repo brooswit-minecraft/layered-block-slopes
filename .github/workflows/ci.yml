@@ -1,0 +1,302 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Which Layered Blocks this add-on is built and tested against: the release pinned in
+# gradle.properties (layeredslopes_version, now 0.8.0). The jobs download that release (sha256 and
+# sha512 verified by build.gradle) and check out its tag for Layered Blocks' own tests and
+# join-check script. The UNRELEASED branch below is only for a future paired PR that needs an
+# unreleased Layered Blocks API: setting the pin back to UNRELEASED builds LAYERED_BLOCKS_PAIRED_REF.
+env:
+  LAYERED_BLOCKS_PAIRED_REF: slopes-addon-hook
+
+jobs:
+  # With the add-on installed: slopes on with no config step, and the fresh config still says
+  # enableSlantedSlopes = false (the add-on writes nothing).
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the Layered Blocks build to test against
+        id: core
+        run: |
+          version=$(sed -n 's/^layeredslopes_version=//p' gradle.properties)
+          if [ "$version" = "UNRELEASED" ]; then
+            echo "ref=$LAYERED_BLOCKS_PAIRED_REF" >> "$GITHUB_OUTPUT"
+            echo "local=true" >> "$GITHUB_OUTPUT"
+            echo "gradle_args=-PlayeredslopesLocalJar=layered-blocks/build/libs/layeredslopes-0.0.0.jar" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=v$version" >> "$GITHUB_OUTPUT"
+            echo "local=false" >> "$GITHUB_OUTPUT"
+            echo "gradle_args=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out Layered Blocks (paired PR branch)
+        if: steps.core.outputs.local == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: brooswit-minecraft/layered-blocks
+          ref: ${{ steps.core.outputs.ref }}
+          path: layered-blocks
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Build Layered Blocks jar (paired PR branch)
+        if: steps.core.outputs.local == 'true'
+        working-directory: layered-blocks
+        run: ./gradlew :jar --no-daemon
+
+      - name: Test release scripts
+        run: python3 -m unittest discover -s scripts
+
+      - name: Check the mod does not require a newer NeoForge than the pack runs
+        run: python3 scripts/check_neoforge_floor.py
+
+      - name: Build
+        run: ./gradlew build --no-daemon ${{ steps.core.outputs.gradle_args }}
+
+      # The add-on must ship only its one mod class: no blocks, assets, data, copied slope code or
+      # GameTests.
+      - name: Check the jar holds only the add-on's mod class
+        run: python3 scripts/check_jar_contents.py build/libs/layeredblockslopes-0.0.0.jar
+
+      # Gradle reports BUILD SUCCESSFUL even when the GameTest server fails to start or ran zero
+      # tests; check_gametest_count.py fails closed unless every expected test ran and passed.
+      # -PaddonGameTests folds src/gametest into this run only.
+      - name: Run GameTests (add-on present, slopes on)
+        run: |
+          set -o pipefail
+          ./gradlew runGameTestServer -PaddonGameTests --no-daemon ${{ steps.core.outputs.gradle_args }} 2>&1 | tee gametest.log
+          python3 scripts/check_gametest_count.py gametest.log
+
+      - name: Upload mod jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: layered-block-slopes
+          path: build/libs/*.jar
+          if-no-files-found: error
+
+  # Without the add-on: the same Layered Blocks build, alone, stays flat. Runs Layered Blocks' own
+  # GameTests (its LayeredBlockSlopesGameTests asserts the effective state and a real collision
+  # shape) pinned to "flat", plus its no-boot SlopesActivationStateTest (legacy OR activation, and
+  # when older clients are refused).
+  without-addon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the Layered Blocks build to test against
+        id: core
+        run: |
+          version=$(sed -n 's/^layeredslopes_version=//p' gradle.properties)
+          if [ "$version" = "UNRELEASED" ]; then
+            echo "ref=$LAYERED_BLOCKS_PAIRED_REF" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=v$version" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out Layered Blocks
+        uses: actions/checkout@v4
+        with:
+          repository: brooswit-minecraft/layered-blocks
+          ref: ${{ steps.core.outputs.ref }}
+          path: layered-blocks
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Activation state (no-boot)
+        working-directory: layered-blocks
+        run: ./gradlew :test --no-daemon --tests '*SlopesActivationStateTest'
+
+      - name: Run Layered Blocks GameTests alone (slopes off)
+        working-directory: layered-blocks
+        env:
+          LAYEREDSLOPES_GAMETEST_EXPECT_SLOPES: "false"
+        run: |
+          set -o pipefail
+          ./gradlew runGameTestServer --no-daemon 2>&1 | tee gametest.log
+          python3 scripts/check_gametest_count.py gametest.log
+
+  # Real dedicated server + real client (Xvfb) that joins over the network, disconnects and
+  # reconnects, using Layered Blocks' own tools/client-smoke/join_check.py from the same checkout.
+  # It compares the server's collision shape at a sloped test cell with the client's synced
+  # enableSlantedSlopes, its effective state, its collision shape and its rendered geometry on both
+  # joins, and checks the config file afterwards (expect_config: the add-on never writes it).
+  # expect_refused: the client must be disconnected with Layered Blocks' update message and the
+  # server must log the refusal. then_server: restart the server with these jars (the add-on
+  # removed) and join again, expecting then_expect. Jars per process: core = the Layered Blocks
+  # build under test, addon = this add-on, old = Layered Blocks v0.7.0 (no slopes activation
+  # channel; downloaded and checksum-verified by the script). Layered Blocks' own CI runs the
+  # base-only and explicit-true scenarios with the same script.
+  join-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Fresh install with the add-on; current client without it, then with it. File stays false.
+          - scenario: addon-fresh-new-client
+            server: core,addon
+            client: core
+            expect: "true"
+            expect_config: "false"
+          - scenario: addon-fresh-addon-client
+            server: core,addon
+            client: core,addon
+            expect: "true"
+            expect_config: "false"
+          # An existing install whose file already says false: adding the add-on turns slopes on
+          # and leaves the file false.
+          - scenario: addon-existing-false
+            server: core,addon
+            client: core
+            expect: "true"
+            expect_config: "false"
+            server_config: "false"
+          # An older Layered Blocks client (no activation channel) where the add-on alone turns
+          # slopes on: refused with the update message, rather than rendering flat.
+          - scenario: addon-fresh-old-client
+            server: core,addon
+            client: old
+            expect: "true"
+            expect_config: "false"
+            expect_refused: "true"
+          # Legacy enableSlantedSlopes = true with the add-on: an older client still joins and
+          # agrees through the synced key.
+          - scenario: addon-legacy-true-old-client
+            server: core,addon
+            client: old
+            expect: "true"
+            server_config: "true"
+          # Uninstall: sloped with the add-on, then the server restarts without it and the saved
+          # false is in charge again (flat), on both joins.
+          - scenario: addon-uninstall
+            server: core,addon
+            client: core
+            expect: "true"
+            expect_config: "false"
+            then_server: core
+            then_expect: "false"
+          # A client with the add-on on a server without it follows the server (flat).
+          - scenario: base-server-addon-client
+            server: core
+            client: core,addon
+            expect: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the Layered Blocks build to test against
+        id: core
+        run: |
+          version=$(sed -n 's/^layeredslopes_version=//p' gradle.properties)
+          if [ "$version" = "UNRELEASED" ]; then
+            echo "ref=$LAYERED_BLOCKS_PAIRED_REF" >> "$GITHUB_OUTPUT"
+            echo "local=true" >> "$GITHUB_OUTPUT"
+            echo "gradle_args=-PlayeredslopesLocalJar=layered-blocks/build/libs/layeredslopes-0.0.0.jar" >> "$GITHUB_OUTPUT"
+            echo "jar=$GITHUB_WORKSPACE/layered-blocks/build/libs/layeredslopes-0.0.0.jar" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=v$version" >> "$GITHUB_OUTPUT"
+            echo "local=false" >> "$GITHUB_OUTPUT"
+            echo "gradle_args=" >> "$GITHUB_OUTPUT"
+            echo "jar=$GITHUB_WORKSPACE/build/layeredslopes/layeredslopes-$version.jar" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out Layered Blocks (join-check script, and the jar while unreleased)
+        uses: actions/checkout@v4
+        with:
+          repository: brooswit-minecraft/layered-blocks
+          ref: ${{ steps.core.outputs.ref }}
+          path: layered-blocks
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Install virtual display and software GL
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1-mesa-dri libopenal1
+
+      - name: Build Layered Blocks jar (paired PR branch)
+        if: steps.core.outputs.local == 'true'
+        working-directory: layered-blocks
+        run: ./gradlew :jar --no-daemon
+
+      - name: Download the pinned Layered Blocks release
+        if: steps.core.outputs.local != 'true'
+        run: ./gradlew downloadLayeredSlopes --no-daemon
+
+      - name: Build the add-on jar
+        run: ./gradlew jar --no-daemon ${{ steps.core.outputs.gradle_args }}
+
+      - name: Dedicated server join and reconnect (${{ matrix.scenario }})
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+          CORE_JAR: ${{ steps.core.outputs.jar }}
+          ADDON_JAR: ${{ github.workspace }}/build/libs/layeredblockslopes-0.0.0.jar
+        run: |
+          jars() {
+            local out=() token
+            IFS=',' read -ra tokens <<< "$1"
+            for token in "${tokens[@]}"; do
+              case "$token" in
+                core) out+=("$CORE_JAR") ;;
+                addon) out+=("$ADDON_JAR") ;;
+                old) out+=(old) ;;
+                *) echo "unknown jar token $token" >&2; return 1 ;;
+              esac
+            done
+            (IFS=','; echo "${out[*]}")
+          }
+          args=(--scenario "${{ matrix.scenario }}" --server-jars "$(jars '${{ matrix.server }}')"
+                --client-jars "$(jars '${{ matrix.client }}')" --expect-slopes "${{ matrix.expect }}")
+          if [ -n "${{ matrix.server_config }}" ]; then args+=(--server-config "${{ matrix.server_config }}"); fi
+          if [ -n "${{ matrix.expect_config }}" ]; then args+=(--expect-config "${{ matrix.expect_config }}"); fi
+          if [ "${{ matrix.expect_refused }}" = "true" ]; then args+=(--expect-refused); fi
+          if [ -n "${{ matrix.then_server }}" ]; then
+            args+=(--then-server-jars "$(jars '${{ matrix.then_server }}')" --then-expect-slopes "${{ matrix.then_expect }}")
+          fi
+          xvfb-run -a -s '-screen 0 1280x720x24' python3 layered-blocks/tools/client-smoke/join_check.py "${args[@]}"
+
+      - name: Preserve join check evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: join-check-${{ matrix.scenario }}
+          path: |
+            layered-blocks/join-check-${{ matrix.scenario }}/*.log
+            layered-blocks/join-check-${{ matrix.scenario }}/server/logs/latest.log
+            layered-blocks/join-check-${{ matrix.scenario }}/client/logs/latest.log
+            layered-blocks/join-check-${{ matrix.scenario }}/server/joinprobe-server.jsonl
+            layered-blocks/join-check-${{ matrix.scenario }}/client/joinprobe-client*
+            layered-blocks/join-check-${{ matrix.scenario }}/server/joincheck/serverconfig/
+            layered-blocks/join-check-${{ matrix.scenario }}/server/config/layeredslopes-server.toml
+            layered-blocks/join-check-${{ matrix.scenario }}/client/crash-reports/
+            layered-blocks/join-check-${{ matrix.scenario }}/server/crash-reports/
+          if-no-files-found: warn
+
+  release-gate:
+    uses: brooswit-factory/release-gate/.github/workflows/gate.yml@v1
+    with:
+      gated-paths: '["^src/"]'
+      version-file: 'gradle.properties'
