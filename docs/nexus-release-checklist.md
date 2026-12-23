@@ -7,6 +7,15 @@ mods; it isn't used here, and using it would be a separate decision.
 Rules last read on December 23, 2026. Read the two linked pages again before the first upload, because new
 AI rules apply in full from January 2, 2027.
 
+## Published so far
+
+The page is [Layered Block Slopes, mod 1625](https://www.nexusmods.com/minecraft/mods/1625). Add a row for each
+later upload.
+
+| Version | Nexus file | GitHub jar's SHA-256 | Checked |
+| --- | --- | --- | --- |
+| 0.1.0 | 5899 on the page, API File ID 8683275 | `a24f6d85f9f6e9de0c1a7fc69d195813a40bcb40074608ffc0d34dbebfee5ccc` | December 23, 2026: public, and its owner checked the download |
+
 ## Before the first page
 
 - [ ] The release exists on GitHub and is the one to list.
@@ -63,7 +72,7 @@ Nexus requires disclosure and allows AI-made mods when the tag is right. Its [AI
 - [ ] The account's owner reads the whole page, then publishes it.
 - [ ] After the virus scan, download the file from the page and compare the jar's sha256 again.
 - [ ] Install that download and Layered Blocks on a clean NeoForge 1.21.1 server and client, and start both.
-- [ ] In a pull request, add the page's link to the README and its number to `nexus_mod_id` in
+- [x] In a pull request, add the page's link to the README and its number to `nexus_mod_id` in
       `distribution.properties`.
 
 ## Each later release
