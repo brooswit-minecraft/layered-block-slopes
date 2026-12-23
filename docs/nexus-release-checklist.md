@@ -10,7 +10,7 @@ AI rules apply in full from January 2, 2027.
 ## Before the first page
 
 - [ ] The release exists on GitHub and is the one to list.
-- [ ] Layered Blocks 0.8.0 or newer has its own Nexus page, published and working. This mod needs it.
+- [x] Layered Blocks 0.8.0 or newer is on Nexus, as this mod needs: [mod 1624](https://www.nexusmods.com/minecraft/mods/1624) has 0.8.0.
 - [ ] The account's owner has read Nexus's terms and [file submission guidelines][rules].
 - [ ] Every claim in the description is true of this version. Nexus prohibits misleading descriptions.
 
@@ -26,10 +26,13 @@ AI rules apply in full from January 2, 2027.
 
 ## Fill in the page
 
+Paste the fields, requirements, summary and description from [nexus-listing.md](nexus-listing.md), which follows
+the points below.
+
 - [ ] Game: Minecraft. Name: Layered Block Slopes. Version: the same as on GitHub.
 - [ ] Near the top, say "Minecraft 1.21.1, NeoForge 21.1.250 or newer", and to install it on the server. Players don't need this add-on.
-- [ ] Required mods: Layered Blocks 0.8.0 or newer, as a requirement linked to its own official page. Don't upload
-      its jar here.
+- [ ] Required mods: Layered Blocks 0.8.0 or newer, as a Nexus requirement: mod 1624. Don't upload its
+      jar here.
 - [ ] Say that players need Layered Blocks 0.8.0 or newer, and that an older one is refused unless the server
       sets `enableSlantedSlopes = true`.
 - [ ] Say that existing worlds get slopes too, with no setup, and that removing the add-on puts the
@@ -60,10 +63,12 @@ Nexus requires disclosure and allows AI-made mods when the tag is right. Its [AI
 - [ ] The account's owner reads the whole page, then publishes it.
 - [ ] After the virus scan, download the file from the page and compare the jar's sha256 again.
 - [ ] Install that download and Layered Blocks on a clean NeoForge 1.21.1 server and client, and start both.
-- [ ] Add the page's link to the README in a pull request.
+- [ ] In a pull request, add the page's link to the README and its number to `nexus_mod_id` in
+      `distribution.properties`.
 
 ## Each later release
 
+- [ ] Update the version, file and SHA-256 in [nexus-listing.md](nexus-listing.md).
 - [ ] Repeat "Get the exact file" and "Publish and check".
 - [ ] Upload the new version, move the previous main file to old files, and add the changelog.
 - [ ] Check that the tags and requirements are still right.
