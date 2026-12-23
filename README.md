@@ -82,12 +82,13 @@ CI (`.github/workflows/ci.yml`):
 
 ## CurseForge and Nexus Mods
 
-GitHub releases are the original; other sites only get the same jar. CurseForge publishing is prepared but
-off (`curseforge_publishing=disabled` in `distribution.properties`), and it never starts by itself: see
-[docs/curseforge-publishing.md](docs/curseforge-publishing.md). Nexus Mods is done by hand with
-[docs/nexus-release-checklist.md](docs/nexus-release-checklist.md). The page is
-[Layered Block Slopes, mod 1625](https://www.nexusmods.com/minecraft/mods/1625); its text comes from
-[docs/nexus-listing.md](docs/nexus-listing.md).
+GitHub releases are the original; other sites only get the same jar. A workflow for each site can send a new
+release there by itself. Both are off (`curseforge_publishing` and `nexus_publishing` in
+`distribution.properties`) until the steps in [docs/publishing-setup.md](docs/publishing-setup.md) are done. More:
+[CurseForge](docs/curseforge-publishing.md), [Nexus Mods by hand](docs/nexus-release-checklist.md),
+[Nexus page text](docs/nexus-listing.md).
+
+Layered Block Slopes is also on [Nexus Mods](https://www.nexusmods.com/minecraft/mods/1625).
 
 ## License
 

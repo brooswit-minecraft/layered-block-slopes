@@ -61,9 +61,10 @@ class NexusListingTest(unittest.TestCase):
             url = link.split(": ", 1)[1]
             self.assertRegex(self.description, rf"\[url={re.escape(url)}\][^\[]+\[/url\] {re.escape(version)} or newer", mod)
 
-    def test_no_workflow_touches_nexus(self):
-        for workflow in (ROOT / ".github/workflows").glob("*.y*ml"):
-            self.assertNotIn("nexus", workflow.read_text(encoding="utf-8").lower(), workflow.name)
+    def test_only_the_publish_workflow_can_read_the_nexus_key(self):
+        readers = {workflow.name for workflow in (ROOT / ".github/workflows").glob("*.y*ml")
+                   if "NEXUSMODS_API_KEY" in workflow.read_text(encoding="utf-8")}
+        self.assertEqual(readers, {"nexus-publish.yml"})
 
 
 if __name__ == "__main__":
