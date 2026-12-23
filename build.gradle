@@ -18,7 +18,7 @@ version = modVersion
 
 repositories {
     // Layered Blocks is not on a maven repository; fetched from its GitHub release, pinned by
-    // version and verified by sha512 -- same pattern every Layered Blocks add-on uses.
+    // version and verified by checksum -- same pattern every Layered Blocks add-on uses.
     mavenCentral()
 }
 
@@ -29,7 +29,7 @@ repositories {
 // `-PlayeredslopesLocalJar=<path>` overrides the release download with a locally built jar, for
 // paired-PR validation before the Layered Blocks release with that API exists (CI does
 // this with layered-blocks@slopes-addon-hook until then). Never a substitute for the real
-// version+sha512 pin below once that release exists.
+// version+checksum pin below.
 def localLayeredSlopesJar = findProperty("layeredslopesLocalJar")
 def layeredSlopesJar = localLayeredSlopesJar
         ? layout.projectDirectory.file(localLayeredSlopesJar as String)
@@ -41,13 +41,14 @@ def effectiveLayeredSlopesVersion = localLayeredSlopesJar ? "0.0.0" : project.la
 // Captured as plain values at configuration time: the configuration cache forbids
 // 'Task.project' (any project.* access) inside doLast at execution time.
 def pinnedLayeredSlopesVersion = project.layeredslopes_version
+def pinnedLayeredSlopesSha256 = project.layeredslopes_sha256
 def pinnedLayeredSlopesSha512 = project.layeredslopes_sha512
 tasks.register("downloadLayeredSlopes") {
     outputs.file(layeredSlopesJar)
     onlyIf { !localLayeredSlopesJar }
     doLast {
         if (pinnedLayeredSlopesVersion == "UNRELEASED") {
-            throw new GradleException("layeredslopes_version/layeredslopes_sha512 in gradle.properties are still " +
+            throw new GradleException("layeredslopes_version and its checksums in gradle.properties are still " +
                     "a placeholder -- fill them in with the brooswit-minecraft/layered-blocks release that contains " +
                     "the LayeredBlockSlopes.registerActivation API before building, or pass -PlayeredslopesLocalJar=<path> " +
                     "for paired-PR validation only.")
@@ -56,11 +57,13 @@ tasks.register("downloadLayeredSlopes") {
         target.parentFile.mkdirs()
         def url = "https://github.com/brooswit-minecraft/layered-blocks/releases/download/v${pinnedLayeredSlopesVersion}/layeredslopes-${pinnedLayeredSlopesVersion}.jar"
         new URL(url).withInputStream { input -> target.withOutputStream { it << input } }
-        def digest = java.security.MessageDigest.getInstance("SHA-512")
-        def actual = digest.digest(target.bytes).encodeHex().toString()
-        if (actual != pinnedLayeredSlopesSha512) {
-            target.delete()
-            throw new GradleException("Layered Blocks ${pinnedLayeredSlopesVersion} sha512 mismatch: ${actual}")
+        def bytes = target.bytes
+        [["SHA-256", pinnedLayeredSlopesSha256], ["SHA-512", pinnedLayeredSlopesSha512]].each { algorithm, expected ->
+            def actual = java.security.MessageDigest.getInstance(algorithm).digest(bytes).encodeHex().toString()
+            if (actual != expected) {
+                target.delete()
+                throw new GradleException("Layered Blocks ${pinnedLayeredSlopesVersion} ${algorithm} mismatch: ${actual}")
+            }
         }
     }
 }

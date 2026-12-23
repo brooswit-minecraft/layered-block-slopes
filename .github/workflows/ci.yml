@@ -8,12 +8,11 @@ on:
 permissions:
   contents: read
 
-# Which Layered Blocks this add-on is built and tested against. While gradle.properties still has
-# the UNRELEASED placeholder pin, every job builds Layered Blocks from the paired PR branch below
-# (brooswit-minecraft/layered-blocks@slopes-addon-hook, which adds the
-# LayeredBlockSlopes.registerActivation API) and passes it with -PlayeredslopesLocalJar. Once
-# the pin names a real release, the jobs download that release (sha512-verified) and check out its
-# tag for Layered Blocks' own tests and join-check script, with no edit here needed.
+# Which Layered Blocks this add-on is built and tested against: the release pinned in
+# gradle.properties (layeredslopes_version, now 0.8.0). The jobs download that release (sha256 and
+# sha512 verified by build.gradle) and check out its tag for Layered Blocks' own tests and
+# join-check script. The UNRELEASED branch below is only for a future paired PR that needs an
+# unreleased Layered Blocks API: setting the pin back to UNRELEASED builds LAYERED_BLOCKS_PAIRED_REF.
 env:
   LAYERED_BLOCKS_PAIRED_REF: slopes-addon-hook
 
@@ -144,7 +143,7 @@ jobs:
   # server must log the refusal. then_server: restart the server with these jars (the add-on
   # removed) and join again, expecting then_expect. Jars per process: core = the Layered Blocks
   # build under test, addon = this add-on, old = Layered Blocks v0.7.0 (no slopes activation
-  # channel; downloaded and sha512-verified by the script). Layered Blocks' own CI runs the
+  # channel; downloaded and checksum-verified by the script). Layered Blocks' own CI runs the
   # base-only and explicit-true scenarios with the same script.
   join-check:
     runs-on: ubuntu-latest

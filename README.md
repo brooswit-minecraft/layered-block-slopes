@@ -60,8 +60,8 @@ Layered Blocks' `slanted-layered-slopes-prototype/` (which registers its own
 `layeredslopesslanted:slanted_layered_dirt` block) is a historical prototype, not this add-on;
 nothing here uses it.
 
-Build: `./gradlew build` downloads the pinned Layered Blocks release (`layeredslopes_version` and
-`layeredslopes_sha512` in `gradle.properties`). Pass `-PlayeredslopesLocalJar=<path>` to build
+Build: `./gradlew build` downloads the pinned Layered Blocks release (`layeredslopes_version`,
+`layeredslopes_sha256` and `layeredslopes_sha512` in `gradle.properties`). Pass `-PlayeredslopesLocalJar=<path>` to build
 against a local Layered Blocks jar instead. GameTests: `./gradlew runGameTestServer
 -PaddonGameTests`. The tests live in `src/gametest` and never ship in the jar.
 
